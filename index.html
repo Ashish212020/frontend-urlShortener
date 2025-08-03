@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SwiftLink | Modern URL Shortener</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* Custom styles and font */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* Dark gray background */
+        }
+
+        /* Custom focus ring color */
+        .focus-ring-violet {
+            --tw-ring-opacity: 1;
+            --tw-ring-color: rgb(139 92 246 / var(--tw-ring-opacity));
+        }
+        
+        /* Subtle background gradient */
+        .bg-gradient-radial {
+            background-image: radial-gradient(circle at top, rgba(31, 41, 55, 0.5), transparent 50%);
+        }
+
+        /* Spinner animation */
+        .loader {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #8b5cf6; /* Violet */
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-white bg-gradient-radial">
+
+    <div class="min-h-screen flex flex-col items-center justify-center p-4">
+
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <h1 class="text-4xl md:text-5xl font-bold tracking-tight">
+                Swift<span class="text-violet-400">Link</span>
+            </h1>
+            <p class="text-gray-400 mt-2 text-lg">The fastest and simplest way to shorten your URLs.</p>
+        </header>
+
+        <!-- Main Card -->
+        <main class="w-full max-w-2xl bg-gray-900/50 backdrop-blur-sm border border-gray-700 rounded-2xl shadow-2xl shadow-violet-500/10">
+            <div class="p-6 md:p-8">
+                <form id="url-form">
+                    <label for="long-url" class="block text-sm font-medium text-gray-300 mb-2">Enter your long URL</label>
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <input 
+                            type="url" 
+                            id="long-url" 
+                            name="long-url"
+                            placeholder="https://example.com/very-long-url-to-shorten"
+                            required
+                            class="w-full px-4 py-3 bg-gray-800 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-violet-500 focus-ring-violet transition-all duration-300"
+                        >
+                        <button 
+                            type="submit" 
+                            id="shorten-btn"
+                            class="w-full sm:w-auto flex items-center justify-center px-6 py-3 bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-300 transform hover:scale-105"
+                        >
+                            <span id="btn-text">Shorten</span>
+                            <div id="loader" class="loader hidden ml-2"></div>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Result Display Area -->
+                <div id="result" class="mt-6 hidden">
+                    <p class="text-sm font-medium text-gray-300 mb-2">Your shortened link:</p>
+                    <div class="flex items-center justify-between bg-gray-800 border border-gray-700 rounded-lg p-3">
+                        <a 
+                            id="short-url-link" 
+                            href="#" 
+                            target="_blank" 
+                            class="text-violet-400 font-mono hover:underline truncate pr-4"
+                        ></a>
+                        <button 
+                            id="copy-btn" 
+                            class="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white text-sm font-medium rounded-md transition-colors duration-300"
+                        >
+                            Copy
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Error Message Area -->
+                 <div id="error-message" class="mt-4 text-red-400 text-center hidden"></div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="text-center mt-10 text-gray-500 text-sm">
+            <p>Created for the project demonstration.</p>
+        </footer>
+
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const urlForm = document.getElementById('url-form');
+        const longUrlInput = document.getElementById('long-url');
+        const shortenBtn = document.getElementById('shorten-btn');
+        const btnText = document.getElementById('btn-text');
+        const loader = document.getElementById('loader');
+        const resultDiv = document.getElementById('result');
+        const shortUrlLink = document.getElementById('short-url-link');
+        const copyBtn = document.getElementById('copy-btn');
+        const errorMessageDiv = document.getElementById('error-message');
+
+        // Backend API Endpoint
+        // IMPORTANT: Make sure your backend server is running on this port.
+        const API_BASE_URL = 'https://urlshortener-b3wr.onrender.com';
+
+        // --- Event Listeners ---
+        urlForm.addEventListener('submit', handleFormSubmit);
+        copyBtn.addEventListener('click', copyToClipboard);
+
+        /**
+         * Handles the form submission to shorten a URL.
+         * @param {Event} e The form submission event.
+         */
+        async function handleFormSubmit(e) {
+            e.preventDefault(); // Prevent default form submission
+            
+            const longUrl = longUrlInput.value;
+            if (!longUrl) return;
+
+            // Show loading state
+            toggleLoading(true);
+            hideError();
+            resultDiv.classList.add('hidden');
+
+            try {
+                // The endpoint from your backend is /url, not /url/generate
+                const response = await fetch(`${API_BASE_URL}/url`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ url: longUrl }),
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || 'Something went wrong. Please try again.');
+                }
+
+                const data = await response.json();
+                displayShortUrl(data.id);
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                // Hide loading state
+                toggleLoading(false);
+            }
+        }
+
+        /**
+         * Displays the generated short URL in the UI.
+         * @param {string} shortId The short ID generated by the backend.
+         */
+        function displayShortUrl(shortId) {
+            const fullShortUrl = `${API_BASE_URL}/url/${shortId}`;
+            shortUrlLink.href = fullShortUrl;
+            shortUrlLink.textContent = fullShortUrl;
+            resultDiv.classList.remove('hidden');
+            longUrlInput.value = ''; // Clear the input field
+        }
+
+        /**
+         * Copies the shortened URL to the user's clipboard.
+         */
+        function copyToClipboard() {
+            const urlToCopy = shortUrlLink.href;
+            
+            // Use the Clipboard API
+            navigator.clipboard.writeText(urlToCopy).then(() => {
+                // Provide visual feedback
+                copyBtn.textContent = 'Copied!';
+                setTimeout(() => {
+                    copyBtn.textContent = 'Copy';
+                }, 2000); // Reset text after 2 seconds
+            }).catch(err => {
+                console.error('Failed to copy text: ', err);
+                showError('Could not copy URL. Please do it manually.');
+            });
+        }
+
+        /**
+         * Toggles the loading state of the shorten button.
+         * @param {boolean} isLoading - Whether to show the loader.
+         */
+        function toggleLoading(isLoading) {
+            if (isLoading) {
+                shortenBtn.disabled = true;
+                btnText.classList.add('hidden');
+                loader.classList.remove('hidden');
+            } else {
+                shortenBtn.disabled = false;
+                btnText.classList.remove('hidden');
+                loader.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Displays an error message in the UI.
+         * @param {string} message - The error message to display.
+         */
+        function showError(message) {
+            errorMessageDiv.textContent = message;
+            errorMessageDiv.classList.remove('hidden');
+        }
+
+        /**
+         * Hides the error message.
+         */
+        function hideError() {
+            errorMessageDiv.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
